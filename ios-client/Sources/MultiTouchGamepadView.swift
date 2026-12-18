@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import QuartzCore
 
 /// SwiftUI bridge for the native 10-finger UIKit multi-touch controller & trackpad surface.
 struct MultiTouchGamepadRepresentable: UIViewRepresentable {

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 private enum AppRoute {
     case home
@@ -97,7 +98,7 @@ struct ContentView: View {
             }
         }
         .onAppear {
-            discovery.start()
+            discovery.startBrowsing()
             OrientationManager.unlockForHome()
             UIApplication.shared.isIdleTimerDisabled = settings.keepScreenAwake
             gyroManager.attach(client: client, settings: settings)

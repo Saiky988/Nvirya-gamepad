@@ -29,6 +29,8 @@ final class BonjourDiscoveryManager: ObservableObject {
     private let queue = DispatchQueue(label: "com.nvirya.gamepad.bonjour", qos: .userInitiated)
     private var browser: NWBrowser?
 
+    func start() { startBrowsing() }
+
     func startBrowsing() {
         guard browser == nil else { return }
 

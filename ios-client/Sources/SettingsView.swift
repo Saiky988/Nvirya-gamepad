@@ -18,6 +18,10 @@ struct SettingsView: View {
     @State private var jsonNotice: String = ""
     @State private var editingCurveStick: Int = 0 // 0 = Left, 1 = Right
 
+    private var activeCurveBinding: Binding<StickCurveSettings> {
+        editingCurveStick == 0 ? $settings.leftStickCurve : $settings.rightStickCurve
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -120,13 +124,11 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented)
 
-                    let curveBinding = editingCurveStick == 0 ? $settings.leftStickCurve : $settings.rightStickCurve
-
-                    CurvePreviewCanvas(curve: curveBinding.wrappedValue)
+                    CurvePreviewCanvas(curve: activeCurveBinding.wrappedValue)
                         .frame(height: 110)
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
 
-                    Picker(settings.t("Curve Shape", "Dạng đường cong"), selection: curveBinding.curveType) {
+                    Picker(settings.t("Curve Shape", "Dạng đường cong"), selection: activeCurveBinding.curveType) {
                         ForEach(StickCurveType.allCases) { type in
                             Text(type.rawValue).tag(type)
                         }
@@ -135,35 +137,35 @@ struct SettingsView: View {
 
                     sliderRow(
                         title: settings.t("Inner Deadzone", "Vùng chết trong"),
-                        value: curveBinding.innerDeadzone,
+                        value: activeCurveBinding.innerDeadzone,
                         range: 0.0...0.25,
                         step: 0.01,
-                        format: "\(Int(curveBinding.wrappedValue.innerDeadzone * 100))%"
+                        format: "\(Int(activeCurveBinding.wrappedValue.innerDeadzone * 100))%"
                     )
 
                     sliderRow(
                         title: settings.t("Outer Deadzone", "Chạm max sớm (Outer)"),
-                        value: curveBinding.outerDeadzone,
+                        value: activeCurveBinding.outerDeadzone,
                         range: 0.75...1.0,
                         step: 0.01,
-                        format: "\(Int(curveBinding.wrappedValue.outerDeadzone * 100))%"
+                        format: "\(Int(activeCurveBinding.wrappedValue.outerDeadzone * 100))%"
                     )
 
                     sliderRow(
                         title: settings.t("Anti-Deadzone", "Bù vùng chết game (Anti)"),
-                        value: curveBinding.antiDeadzone,
+                        value: activeCurveBinding.antiDeadzone,
                         range: 0.0...0.25,
                         step: 0.01,
-                        format: "\(Int(curveBinding.wrappedValue.antiDeadzone * 100))%"
+                        format: "\(Int(activeCurveBinding.wrappedValue.antiDeadzone * 100))%"
                     )
 
-                    if curveBinding.wrappedValue.curveType != .linear {
+                    if activeCurveBinding.wrappedValue.curveType != .linear {
                         sliderRow(
                             title: settings.t("Curve Strength", "Độ cong (Exponent)"),
-                            value: curveBinding.exponent,
+                            value: activeCurveBinding.exponent,
                             range: 1.0...2.6,
                             step: 0.05,
-                            format: String(format: "%.2f", curveBinding.wrappedValue.exponent)
+                            format: String(format: "%.2f", activeCurveBinding.wrappedValue.exponent)
                         )
                     }
                 }
@@ -275,8 +277,8 @@ struct SettingsView: View {
                     }
                 }
 
-                // 6. Visuals, OLED & Editor
-                Section(settings.t("Appearance & Editor", "Giao diện & Trình sửa bố cục")) {
+                // 6. Visuals & OLED
+                Section(settings.t("Appearance & OLED", "Giao diện & OLED")) {
                     Picker(settings.t("Button Style", "Kiểu nút"), selection: $settings.themeStyle) {
                         ForEach(ControllerThemeStyle.allCases) { style in
                             Text(style.rawValue).tag(style)
@@ -302,7 +304,10 @@ struct SettingsView: View {
                         step: 1,
                         format: "+\(Int(settings.hitboxPadding)) pt"
                     )
+                }
 
+                // 6b. Layout Editor & HUD
+                Section(settings.t("Layout Editor & HUD", "Trình sửa bố cục & HUD")) {
                     Toggle(settings.t("Snap to Grid in Editor", "Hít lưới khi chỉnh nút"), isOn: $settings.snapToGrid)
                     Toggle(settings.t("Safe Area Guide in Editor", "Hiện khung Safe Area"), isOn: $settings.showSafeAreaGuide)
                     Toggle(settings.t("Lock Layout", "Khoá bố cục chống kéo nhầm"), isOn: $settings.lockLayout)
@@ -386,6 +391,10 @@ struct SettingsView: View {
 
 private struct CurvePreviewCanvas: View {
     let curve: StickCurveSettings
+
+    private var activeCurveBinding: Binding<StickCurveSettings> {
+        editingCurveStick == 0 ? $settings.leftStickCurve : $settings.rightStickCurve
+    }
 
     var body: some View {
         Canvas { ctx, size in
