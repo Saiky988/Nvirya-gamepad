@@ -1,0 +1,17 @@
+# Android / Gradle
+android-tv/.gradle/
+android-tv/build/
+android-tv/app/build/
+android-tv/local.properties
+android-tv/*.apk
+*.iml
+.idea/
+
+# iOS / Xcode
+ios-client/*.xcodeproj/
+ios-client/build/
+ios-client/Payload/
+ios-client/*.ipa
+.DS_Store
+*.jks
+*.keystore
