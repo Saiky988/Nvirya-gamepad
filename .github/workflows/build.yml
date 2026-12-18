@@ -1,4 +1,4 @@
-name: Build Nvirya LAN Gamepad
+name: Build Nvirya Gamepad
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
 
 jobs:
   build-android-tv:
-    name: Build Android TV Receiver APK
+    name: Build Nvirya Gamepad TV APK
     runs-on: ubuntu-latest
 
     steps:
@@ -49,10 +49,16 @@ jobs:
           gradle-version: '8.9'
 
       - name: Decode Release Keystore
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          cd "$ANDROID_TV_DIR"
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > app/nvirya-gamepad.jks
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            cd "$ANDROID_TV_DIR"
+            echo "$KEYSTORE_BASE64" | base64 -d > app/nvirya-gamepad.jks
+            echo "Decoded release keystore to $ANDROID_TV_DIR/app/nvirya-gamepad.jks"
+          else
+            echo "KEYSTORE_BASE64 secret not set; falling back to debug APK."
+          fi
 
       - name: Bootstrap Gradle Wrapper and Build TV Receiver APK
         env:
@@ -67,15 +73,16 @@ jobs:
           chmod +x gradlew
           if [ -f app/nvirya-gamepad.jks ]; then
             ./gradlew assembleRelease --no-daemon --stacktrace
-            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/tv-receiver-release.apk"
-            echo "TV_APK_NAME=tv-receiver-release.apk" >> "$GITHUB_ENV"
+            APK_NAME="Nvirya-Gamepad-TV-v2.0.0-release.apk"
+            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/$APK_NAME"
           else
             ./gradlew assembleDebug --no-daemon --stacktrace
-            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/tv-receiver-debug.apk"
-            echo "TV_APK_NAME=tv-receiver-debug.apk" >> "$GITHUB_ENV"
+            APK_NAME="Nvirya-Gamepad-TV-v2.0.0-debug.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/$APK_NAME"
           fi
+          echo "TV_APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
 
-      - name: Upload TV Receiver APK
+      - name: Upload Nvirya Gamepad TV APK
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.TV_APK_NAME }}
@@ -83,7 +90,7 @@ jobs:
           if-no-files-found: error
 
   build-android-client:
-    name: Build Android Phone Controller APK
+    name: Build Nvirya Gamepad Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -124,10 +131,16 @@ jobs:
           gradle-version: '8.9'
 
       - name: Decode Release Keystore
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          cd "$ANDROID_CLIENT_DIR"
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > app/nvirya-gamepad.jks
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            cd "$ANDROID_CLIENT_DIR"
+            echo "$KEYSTORE_BASE64" | base64 -d > app/nvirya-gamepad.jks
+            echo "Decoded release keystore to $ANDROID_CLIENT_DIR/app/nvirya-gamepad.jks"
+          else
+            echo "KEYSTORE_BASE64 secret not set; falling back to debug APK."
+          fi
 
       - name: Bootstrap Gradle Wrapper and Build Android Controller APK
         env:
@@ -142,15 +155,16 @@ jobs:
           chmod +x gradlew
           if [ -f app/nvirya-gamepad.jks ]; then
             ./gradlew assembleRelease --no-daemon --stacktrace
-            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/android-controller-release.apk"
-            echo "CLIENT_APK_NAME=android-controller-release.apk" >> "$GITHUB_ENV"
+            APK_NAME="Nvirya-Gamepad-Android-v2.0.0-release.apk"
+            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/$APK_NAME"
           else
             ./gradlew assembleDebug --no-daemon --stacktrace
-            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/android-controller-debug.apk"
-            echo "CLIENT_APK_NAME=android-controller-debug.apk" >> "$GITHUB_ENV"
+            APK_NAME="Nvirya-Gamepad-Android-v2.0.0-debug.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/$APK_NAME"
           fi
+          echo "CLIENT_APK_NAME=$APK_NAME" >> "$GITHUB_ENV"
 
-      - name: Upload Android Controller APK
+      - name: Upload Nvirya Gamepad Android APK
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.CLIENT_APK_NAME }}
@@ -158,7 +172,7 @@ jobs:
           if-no-files-found: error
 
   build-ios:
-    name: Build iOS Controller Unsigned IPA
+    name: Build Nvirya Gamepad iOS IPA
     runs-on: macos-15-intel
 
     steps:
@@ -197,14 +211,16 @@ jobs:
       - name: Package Unsigned IPA
         run: |
           cd "$IOS_DIR"
-          rm -rf Payload "$GITHUB_WORKSPACE/ios-controller-unsigned.ipa"
+          IPA_NAME="Nvirya-Gamepad-iOS-v2.0.0-unsigned.ipa"
+          rm -rf Payload "$GITHUB_WORKSPACE/$IPA_NAME"
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/GFNController.app Payload/
-          zip -r "$GITHUB_WORKSPACE/ios-controller-unsigned.ipa" Payload
+          zip -r "$GITHUB_WORKSPACE/$IPA_NAME" Payload
+          echo "IOS_IPA_NAME=$IPA_NAME" >> "$GITHUB_ENV"
 
-      - name: Upload ios-controller-unsigned.ipa
+      - name: Upload Nvirya Gamepad iOS IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ios-controller-unsigned.ipa
-          path: ios-controller-unsigned.ipa
+          name: ${{ env.IOS_IPA_NAME }}
+          path: ${{ env.IOS_IPA_NAME }}
           if-no-files-found: error
