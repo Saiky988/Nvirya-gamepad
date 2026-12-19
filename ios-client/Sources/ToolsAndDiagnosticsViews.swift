@@ -12,6 +12,7 @@ private let nvBorder = Color.white.opacity(0.08)
 struct RemoteToolsSheet: View {
     @ObservedObject var client: UDPGamepadClient
     @ObservedObject var settings: ControllerSettings
+    var embeddedInTab: Bool = false
     @Environment(\.dismiss) private var dismiss
 
     @State private var textBuffer: String = ""
@@ -126,12 +127,14 @@ struct RemoteToolsSheet: View {
                     .padding(16)
                 }
             }
-            .navigationTitle(settings.t("TV Remote & Keyboard", "Bàn phím & Media TV"))
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(settings.t("TV Remote", "Điều khiển TV"))
+            .navigationBarTitleDisplayMode(embeddedInTab ? .large : .inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(settings.t("Done", "Xong")) { dismiss() }
-                        .foregroundColor(nvViolet)
+                if !embeddedInTab {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(settings.t("Done", "Xong")) { dismiss() }
+                            .foregroundColor(nvViolet)
+                    }
                 }
             }
         }

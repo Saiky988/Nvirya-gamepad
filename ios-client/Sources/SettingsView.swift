@@ -11,6 +11,7 @@ struct SettingsView: View {
     @ObservedObject var gyroManager: GyroAndHardwareManager
     let haptics: CoreHapticsManager
     let onOpenOnboarding: () -> Void
+    var embeddedInTab: Bool = false
     @Environment(\.dismiss) private var dismiss
 
     @State private var newProfileName: String = ""
@@ -343,11 +344,13 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle(settings.t("Controller Settings", "Cài đặt Tay cầm"))
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(embeddedInTab ? .large : .inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(settings.t("Done", "Xong")) { dismiss() }
-                        .foregroundColor(setViolet)
+                if !embeddedInTab {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(settings.t("Done", "Xong")) { dismiss() }
+                            .foregroundColor(setViolet)
+                    }
                 }
             }
             .alert(
@@ -391,10 +394,6 @@ struct SettingsView: View {
 
 private struct CurvePreviewCanvas: View {
     let curve: StickCurveSettings
-
-    private var activeCurveBinding: Binding<StickCurveSettings> {
-        editingCurveStick == 0 ? $settings.leftStickCurve : $settings.rightStickCurve
-    }
 
     var body: some View {
         Canvas { ctx, size in

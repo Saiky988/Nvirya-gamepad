@@ -49,11 +49,14 @@ import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val NvBg = Color(0xFF08080B)
-private val NvCard = Color(0xFF14141A)
-private val NvBorder = Color(0x18FFFFFF)
+private val NvBg = Color(0xFF09090B)
+private val NvSurface = Color(0xFF121216)
+private val NvNavBar = Color(0xFF0E0E12)
+private val NvDivider = Color(0x16FFFFFF)
+private val NvMuted = Color(0xFF8E8E98)
 private val NvViolet = Color(0xFF7C5CFF)
 private val NvGreen = Color(0xFF22C55E)
+private val NvRed = Color(0xFFEF4444)
 
 class MainActivity : ComponentActivity(), SensorEventListener {
     private lateinit var store: ControllerSettingsStore
@@ -210,6 +213,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
     private fun NviryaGamepadApp() {
         var config by remember { mutableStateOf(activeConfig) }
         var inController by remember { mutableStateOf(false) }
+        var selectedTab by remember { mutableIntStateOf(0) }
         var isMouseMode by remember { mutableStateOf(false) }
         var isEditingLayout by remember { mutableStateOf(false) }
         var selectedControlId by remember { mutableStateOf<String?>(null) }
@@ -217,9 +221,9 @@ class MainActivity : ComponentActivity(), SensorEventListener {
         var showRadialMenu by remember { mutableStateOf(false) }
         var playerSlot by remember { mutableIntStateOf(0) }
 
-        var showSettings by remember { mutableStateOf(false) }
+        var showSettingsDialog by remember { mutableStateOf(false) }
         var showCombos by remember { mutableStateOf(false) }
-        var showRemoteTools by remember { mutableStateOf(false) }
+        var showRemoteToolsDialog by remember { mutableStateOf(false) }
         var showTester by remember { mutableStateOf(false) }
         var showOnboarding by remember { mutableStateOf(!config.onboardingDone) }
         var pinTargetHost by remember { mutableStateOf<String?>(null) }
@@ -237,38 +241,116 @@ class MainActivity : ComponentActivity(), SensorEventListener {
             updateGyroRegistration()
         }
 
-        MaterialTheme(colorScheme = darkColorScheme(primary = NvViolet, background = NvBg, surface = NvCard)) {
+        MaterialTheme(
+            colorScheme = darkColorScheme(
+                primary = NvViolet,
+                background = NvBg,
+                surface = NvSurface,
+                onBackground = Color.White,
+                onSurface = Color.White
+            )
+        ) {
             Surface(modifier = Modifier.fillMaxSize(), color = NvBg) {
                 if (!inController) {
-                    HomeScreen(
-                        config = config,
-                        playerSlot = playerSlot,
-                        receivers = receivers,
-                        onSelectSlot = { playerSlot = it; client.playerSlot = it },
-                        onToggleLang = { updateConfig { it.copy(isVietnamese = !it.isVietnamese) } },
-                        onConnectDiscovered = { r ->
-                            client.connect(r.host, r.port, r.hostUuid, config.pollingRateHz)
-                            val key = r.hostUuid ?: "${r.host}:${r.port}"
-                            val updatedHosts = (listOf(SavedHost(key, r.serviceName, r.host, r.port, r.receiverVersion ?: "")) + config.savedHosts.filterNot { it.id == key }).take(8)
-                            updateConfig { it.copy(savedHosts = updatedHosts) }
-                            if (r.requiresPin) {
-                                pinTargetHost = r.serviceName
-                            } else {
-                                inController = true; setControllerOrientation(true)
+                    Scaffold(
+                        containerColor = NvBg,
+                        bottomBar = {
+                            Column {
+                                HorizontalDivider(color = NvDivider, thickness = 0.75.dp)
+                                NavigationBar(
+                                    containerColor = NvNavBar,
+                                    tonalElevation = 0.dp
+                                ) {
+                                    NavigationBarItem(
+                                        selected = selectedTab == 0,
+                                        onClick = { selectedTab = 0 },
+                                        icon = { Icon(Icons.Default.SportsEsports, contentDescription = null) },
+                                        label = { Text(config.t("Home", "Trang chủ"), fontSize = 11.sp) },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = NvViolet,
+                                            selectedTextColor = NvViolet,
+                                            unselectedIconColor = NvMuted,
+                                            unselectedTextColor = NvMuted,
+                                            indicatorColor = NvViolet.copy(alpha = 0.14f)
+                                        )
+                                    )
+                                    NavigationBarItem(
+                                        selected = selectedTab == 1,
+                                        onClick = { selectedTab = 1 },
+                                        icon = { Icon(Icons.Default.Keyboard, contentDescription = null) },
+                                        label = { Text(config.t("Remote", "Điều khiển"), fontSize = 11.sp) },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = NvViolet,
+                                            selectedTextColor = NvViolet,
+                                            unselectedIconColor = NvMuted,
+                                            unselectedTextColor = NvMuted,
+                                            indicatorColor = NvViolet.copy(alpha = 0.14f)
+                                        )
+                                    )
+                                    NavigationBarItem(
+                                        selected = selectedTab == 2,
+                                        onClick = { selectedTab = 2 },
+                                        icon = { Icon(Icons.Default.Tune, contentDescription = null) },
+                                        label = { Text(config.t("Settings", "Cài đặt"), fontSize = 11.sp) },
+                                        colors = NavigationBarItemDefaults.colors(
+                                            selectedIconColor = NvViolet,
+                                            selectedTextColor = NvViolet,
+                                            unselectedIconColor = NvMuted,
+                                            unselectedTextColor = NvMuted,
+                                            indicatorColor = NvViolet.copy(alpha = 0.14f)
+                                        )
+                                    )
+                                }
                             }
-                        },
-                        onConnectManual = { host, port ->
-                            client.connect(host, port, null, config.pollingRateHz)
-                            val key = "$host:$port"
-                            val updatedHosts = (listOf(SavedHost(key, host, host, port)) + config.savedHosts.filterNot { it.id == key }).take(8)
-                            updateConfig { it.copy(savedHosts = updatedHosts) }
-                            inController = true; setControllerOrientation(true)
-                        },
-                        onEnterOffline = { inController = true; setControllerOrientation(true) },
-                        onOpenSettings = { showSettings = true },
-                        onOpenTester = { showTester = true },
-                        onOpenOnboarding = { showOnboarding = true }
-                    )
+                        }
+                    ) { innerPadding ->
+                        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                            when (selectedTab) {
+                                0 -> HomeTabScreen(
+                                    config = config,
+                                    playerSlot = playerSlot,
+                                    receivers = receivers,
+                                    onSelectSlot = { playerSlot = it; client.playerSlot = it },
+                                    onToggleLang = { updateConfig { it.copy(isVietnamese = !it.isVietnamese) } },
+                                    onConnectDiscovered = { r ->
+                                        client.connect(r.host, r.port, r.hostUuid, config.pollingRateHz)
+                                        val key = r.hostUuid ?: "${r.host}:${r.port}"
+                                        val updatedHosts = (listOf(SavedHost(key, r.serviceName, r.host, r.port, r.receiverVersion ?: "")) + config.savedHosts.filterNot { it.id == key }).take(8)
+                                        updateConfig { it.copy(savedHosts = updatedHosts) }
+                                        if (r.requiresPin) {
+                                            pinTargetHost = r.serviceName
+                                        } else {
+                                            inController = true; setControllerOrientation(true)
+                                        }
+                                    },
+                                    onConnectSaved = { saved ->
+                                        client.connect(saved.lastHost, saved.port, saved.id, config.pollingRateHz)
+                                        inController = true; setControllerOrientation(true)
+                                    },
+                                    onForgetSaved = { id ->
+                                        updateConfig { cfg -> cfg.copy(savedHosts = cfg.savedHosts.filterNot { it.id == id }) }
+                                    },
+                                    onConnectManual = { host, port ->
+                                        client.connect(host, port, null, config.pollingRateHz)
+                                        val key = "$host:$port"
+                                        val updatedHosts = (listOf(SavedHost(key, host, host, port)) + config.savedHosts.filterNot { it.id == key }).take(8)
+                                        updateConfig { it.copy(savedHosts = updatedHosts) }
+                                        inController = true; setControllerOrientation(true)
+                                    },
+                                    onEnterOffline = { inController = true; setControllerOrientation(true) },
+                                    onOpenTester = { showTester = true },
+                                    onOpenOnboarding = { showOnboarding = true }
+                                )
+                                1 -> RemoteTabScreen(config = config, client = client)
+                                2 -> SettingsTabScreen(
+                                    config = config,
+                                    store = store,
+                                    onUpdate = { updateConfig(it) },
+                                    onTestRumble = { triggerAndroidRumble(200, 140, 220); client.sendTestRumble() }
+                                )
+                            }
+                        }
+                    }
                 } else {
                     Box(modifier = Modifier.fillMaxSize().background(if (config.oledPureBlack) Color.Black else NvBg)) {
                         AndroidView(
@@ -313,7 +395,7 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                                 val dotColor = when (status) {
                                     is ConnectionStatus.Connected -> NvGreen
                                     is ConnectionStatus.Connecting -> Color(0xFFF59E0B)
-                                    is ConnectionStatus.Failed -> Color(0xFFEF4444)
+                                    is ConnectionStatus.Failed -> NvRed
                                     else -> Color.Gray
                                 }
                                 Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(dotColor))
@@ -376,24 +458,23 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                                     Row(
                                         modifier = Modifier
                                             .clip(CircleShape)
-                                            .background(NvCard.copy(alpha = 0.9f))
-                                            .border(1.dp, NvBorder, CircleShape)
+                                            .background(NvSurface.copy(alpha = 0.9f))
+                                            .border(1.dp, NvDivider, CircleShape)
                                             .clickable { isToolbarExpanded = !isToolbarExpanded }
                                             .padding(horizontal = 12.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
-                                            if (isMouseMode) "MOUSE" else config.activeProfile.name.uppercase(),
+                                            if (isMouseMode) "Mouse" else config.activeProfile.name,
                                             color = Color.White,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            fontFamily = FontFamily.Monospace
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium
                                         )
                                         Icon(
                                             if (isToolbarExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                                             contentDescription = null,
-                                            tint = Color.Gray,
+                                            tint = NvMuted,
                                             modifier = Modifier.size(14.dp)
                                         )
                                     }
@@ -402,8 +483,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                                         modifier = Modifier
                                             .size(28.dp)
                                             .clip(CircleShape)
-                                            .background(NvCard.copy(alpha = 0.9f))
-                                            .border(1.dp, NvBorder, CircleShape)
+                                            .background(NvSurface.copy(alpha = 0.9f))
+                                            .border(1.dp, NvDivider, CircleShape)
                                             .clickable { showRadialMenu = !showRadialMenu },
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -416,8 +497,8 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                                     Row(
                                         modifier = Modifier
                                             .clip(CircleShape)
-                                            .background(NvCard.copy(alpha = 0.95f))
-                                            .border(1.dp, NvBorder, CircleShape)
+                                            .background(NvSurface.copy(alpha = 0.95f))
+                                            .border(1.dp, NvDivider, CircleShape)
                                             .padding(horizontal = 8.dp, vertical = 5.dp),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
@@ -431,32 +512,32 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                                             client.state.setMouseMode(isMouseMode)
                                             client.sendImmediate()
                                         }
-                                        MiniChip("TV") { showRemoteTools = true }
+                                        MiniChip("TV") { showRemoteToolsDialog = true }
                                         MiniChip("Edit") { if (!config.lockLayout) { isToolbarExpanded = false; isEditingLayout = true } }
                                         MiniChip("Macro") { showCombos = true }
-                                        MiniChip("Set") { showSettings = true }
+                                        MiniChip("Set") { showSettingsDialog = true }
                                     }
                                 }
                             }
                         }
 
-                        // Radial Quick Menu Overlay
+                        // Quick Actions Overlay
                         if (showRadialMenu && !isEditingLayout) {
                             Box(
                                 modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).clickable { showRadialMenu = false },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(
-                                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(NvCard).border(1.dp, NvViolet.copy(alpha = 0.4f), RoundedCornerShape(16.dp)).padding(14.dp),
+                                    modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(NvSurface).border(1.dp, NvDivider, RoundedCornerShape(16.dp)).padding(14.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Text(config.t("QUICK ACTIONS", "THAO TÁC NHANH"), color = Color.Gray, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                                    Text(config.t("Quick Actions", "Thao tác nhanh"), color = NvMuted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         MiniChip("Shot") { client.sendMediaKey(MediaKeyCode.SCREENSHOT); showRadialMenu = false }
                                         MiniChip("ESC") { client.sendMediaKey(MediaKeyCode.ESC); showRadialMenu = false }
                                         MiniChip("Enter") { client.sendMediaKey(MediaKeyCode.ENTER); showRadialMenu = false }
-                                        MiniChip("Type") { showRadialMenu = false; showRemoteTools = true }
+                                        MiniChip("Type") { showRadialMenu = false; showRemoteToolsDialog = true }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         MiniChip("Tester") { showRadialMenu = false; showTester = true }
@@ -470,21 +551,21 @@ class MainActivity : ComponentActivity(), SensorEventListener {
                 }
             }
 
-            // Dialogs
-            if (showSettings) {
+            // Modals
+            if (showSettingsDialog) {
                 SettingsDialog(
                     config = config,
                     store = store,
                     onUpdate = { updateConfig(it) },
                     onTestRumble = { triggerAndroidRumble(200, 140, 220); client.sendTestRumble() },
-                    onDismiss = { showSettings = false }
+                    onDismiss = { showSettingsDialog = false }
                 )
             }
             if (showCombos) {
                 ComboDialog(config = config, onUpdate = { updateConfig(it) }, onDismiss = { showCombos = false })
             }
-            if (showRemoteTools) {
-                RemoteToolsDialog(config = config, client = client, onDismiss = { showRemoteTools = false })
+            if (showRemoteToolsDialog) {
+                RemoteToolsDialog(config = config, client = client, onDismiss = { showRemoteToolsDialog = false })
             }
             if (showTester) {
                 TesterDialog(config = config, client = client, telemetry = telemetry, onDismiss = { showTester = false })
@@ -510,15 +591,42 @@ class MainActivity : ComponentActivity(), SensorEventListener {
 }
 
 @Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        color = NvMuted,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+    )
+}
+
+@Composable
+private fun GroupedCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(NvSurface),
+        content = content
+    )
+}
+
+@Composable
 private fun MiniChip(label: String, active: Boolean = false, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(if (active) NvViolet else Color.White.copy(alpha = 0.08f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        Text(
+            label,
+            color = Color.White,
+            fontSize = 12.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+        )
     }
 }
 
@@ -536,36 +644,41 @@ private fun LayoutEditorBar(
     onDone: () -> Unit
 ) {
     Row(
-        modifier = Modifier.clip(CircleShape).background(NvCard.copy(alpha = 0.95f)).border(1.dp, NvViolet.copy(alpha = 0.45f), CircleShape).padding(horizontal = 10.dp, vertical = 5.dp),
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(NvSurface.copy(alpha = 0.95f))
+            .border(1.dp, NvDivider, CircleShape)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (canUndo) MiniChip("↶", onClick = onUndo)
         if (canRedo) MiniChip("↷", onClick = onRedo)
         if (selectedId != null) {
-            Text(BuiltInControlID.displayName(selectedId, config.customCombos), color = NvViolet, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            Text(BuiltInControlID.displayName(selectedId, config.customCombos), color = NvViolet, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             MiniChip("−") { onAdjustScale(selectedId, -0.06f) }
             MiniChip("+") { onAdjustScale(selectedId, 0.06f) }
             MiniChip(if (config.transformFor(selectedId).hidden) "Show" else "Hide") { onToggleHide(selectedId) }
         } else {
-            Text(config.t("Drag any control", "Kéo nút bất kỳ"), color = Color.Gray, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+            Text(config.t("Drag any control", "Kéo nút bất kỳ"), color = NvMuted, fontSize = 11.sp)
         }
-        MiniChip(if (config.snapToGrid) "Grid:ON" else "Grid:OFF", active = config.snapToGrid, onClick = onToggleGrid)
-        MiniChip(config.t("DONE", "XONG"), active = true, onClick = onDone)
+        MiniChip(if (config.snapToGrid) "Grid" else "Free", active = config.snapToGrid, onClick = onToggleGrid)
+        MiniChip(config.t("Done", "Xong"), active = true, onClick = onDone)
     }
 }
 
 @Composable
-private fun HomeScreen(
+private fun HomeTabScreen(
     config: ControllerConfig,
     playerSlot: Int,
     receivers: List<DiscoveredReceiver>,
     onSelectSlot: (Int) -> Unit,
     onToggleLang: () -> Unit,
     onConnectDiscovered: (DiscoveredReceiver) -> Unit,
+    onConnectSaved: (SavedHost) -> Unit,
+    onForgetSaved: (String) -> Unit,
     onConnectManual: (String, Int) -> Unit,
     onEnterOffline: () -> Unit,
-    onOpenSettings: () -> Unit,
     onOpenTester: () -> Unit,
     onOpenOnboarding: () -> Unit
 ) {
@@ -574,41 +687,95 @@ private fun HomeScreen(
     var manualPort by remember { mutableStateOf((config.savedHosts.firstOrNull()?.port ?: 55888).toString()) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
-        contentPadding = PaddingValues(top = 18.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(NvCard).border(1.dp, NvViolet.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.SportsEsports, contentDescription = null, tint = NvViolet)
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("NVIRYA GAMEPAD", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
-                        Text("v2.0", color = NvViolet, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    }
-                    Text(config.t("LAN Xbox 360 • Mouse • Keyboard • UDP :55888", "Tay cầm LAN • Chuột • Bàn phím • UDP :55888"), color = Color.Gray, fontSize = 11.sp)
-                }
-                MiniChip(if (config.isVietnamese) "VI" else "EN", onClick = onToggleLang)
-                IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Tune, contentDescription = null, tint = Color.White) }
-            }
-        }
-
-        // Player Slot P1-P4
+        // Clean native title header (no logo box / no version badge)
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(NvCard).border(1.dp, NvBorder, RoundedCornerShape(12.dp)).padding(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(config.t("PLAYER SLOT", "KHE TAY CẦM"), color = Color.Gray, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = config.t("Connect", "Kết nối"),
+                    color = Color.White,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                TextButton(onClick = onToggleLang) {
+                    Text(if (config.isVietnamese) "VI" else "EN", color = NvMuted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+
+        // Player Slot P1–P4
+        item {
+            Column {
+                SectionLabel(config.t("Player Slot", "Khe tay cầm"))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(NvSurface)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     (0..3).forEach { slot ->
-                        MiniChip("P${slot + 1}", active = playerSlot == slot) { onSelectSlot(slot) }
+                        val active = playerSlot == slot
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (active) NvViolet else Color.Transparent)
+                                .clickable { onSelectSlot(slot) }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "P${slot + 1}",
+                                color = if (active) Color.White else NvMuted,
+                                fontSize = 13.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Paired Devices
+        if (config.savedHosts.isNotEmpty()) {
+            item {
+                Column {
+                    SectionLabel(config.t("Paired", "Đã ghép nối"))
+                    GroupedCard {
+                        config.savedHosts.forEachIndexed { idx, saved ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onConnectSaved(saved) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(Icons.Default.Tv, contentDescription = null, tint = NvMuted, modifier = Modifier.size(18.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(saved.displayName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                    Text("${saved.lastHost}:${saved.port}", color = NvMuted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+                                }
+                                IconButton(
+                                    onClick = { onForgetSaved(saved.id) },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = null, tint = NvMuted, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            if (idx < config.savedHosts.lastIndex) {
+                                HorizontalDivider(color = NvDivider, thickness = 0.75.dp, modifier = Modifier.padding(start = 44.dp))
+                            }
+                        }
                     }
                 }
             }
@@ -616,85 +783,428 @@ private fun HomeScreen(
 
         // Nearby Receivers
         item {
-            Text(config.t("NEARBY ON LAN", "TV TRONG MẠNG LAN"), color = Color.Gray, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-        }
-
-        if (receivers.isEmpty()) {
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(NvCard).border(1.dp, NvBorder, RoundedCornerShape(14.dp)).padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(config.t("Waiting for Android TV Receiver...", "Đang tìm Android TV Receiver..."), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text(
-                        config.t("• Same Wi-Fi/LAN as TV (disable AP Isolation)\n• Start Receiver + Shizuku on TV (UDP 55888)\n• Different subnet? Use Tailscale IP below", "• Chung Wi-Fi/LAN với TV (tắt AP Isolation)\n• Bật Receiver + Shizuku trên TV (UDP 55888)\n• Khác mạng? Nhập IP Tailscale bên dưới"),
-                        color = Color.Gray, fontSize = 12.sp
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextButton(onClick = onOpenOnboarding) { Text(config.t("Checklist", "Hướng dẫn"), color = NvViolet) }
-                        TextButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }) { Text(config.t("Wi-Fi Settings", "Cài đặt Wi-Fi"), color = Color.White) }
+            Column {
+                SectionLabel(config.t("Nearby Receivers", "TV trong mạng LAN"))
+                GroupedCard {
+                    if (receivers.isEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                config.t("Searching on local network…", "Đang tìm Receiver trên LAN…"),
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                config.t(
+                                    "Make sure Receiver is running on Android TV (UDP 55888) on the same Wi-Fi.",
+                                    "Đảm bảo Receiver đang chạy trên Android TV (UDP 55888) cùng mạng Wi-Fi."
+                                ),
+                                color = NvMuted,
+                                fontSize = 12.sp
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    config.t("Setup guide", "Hướng dẫn"),
+                                    color = NvViolet,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.clickable(onClick = onOpenOnboarding).padding(vertical = 4.dp)
+                                )
+                                Text(
+                                    config.t("Wi-Fi Settings", "Cài đặt Wi-Fi"),
+                                    color = NvMuted,
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.clickable { ctx.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }.padding(vertical = 4.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        receivers.forEachIndexed { idx, r ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onConnectDiscovered(r) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(NvGreen))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(r.serviceName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                    Text(
+                                        "${r.host}:${r.port}${if (!r.receiverVersion.isNullOrBlank()) " • v${r.receiverVersion}" else ""}",
+                                        color = NvMuted,
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                                if (r.requiresPin) {
+                                    Icon(Icons.Default.Lock, contentDescription = null, tint = NvMuted, modifier = Modifier.size(16.dp))
+                                }
+                                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = NvMuted, modifier = Modifier.size(18.dp))
+                            }
+                            if (idx < receivers.lastIndex) {
+                                HorizontalDivider(color = NvDivider, thickness = 0.75.dp, modifier = Modifier.padding(start = 34.dp))
+                            }
+                        }
                     }
                 }
             }
-        } else {
-            items(receivers) { r ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(NvCard).border(1.dp, NvViolet.copy(alpha = 0.35f), RoundedCornerShape(13.dp)).clickable { onConnectDiscovered(r) }.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(NvGreen))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(r.serviceName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("${r.host}:${r.port} • v${r.receiverVersion ?: "1.x"}${if (r.requiresPin) " • PIN" else ""}", color = Color.Gray, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        }
+
+        // Direct IP / Tailscale
+        item {
+            Column {
+                SectionLabel(config.t("Direct IP or Tailscale", "Nhập IP trực tiếp / Tailscale"))
+                GroupedCard {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = manualHost,
+                                onValueChange = { manualHost = it },
+                                placeholder = { Text("192.168.1.100", color = NvMuted) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = manualPort,
+                                onValueChange = { manualPort = it },
+                                singleLine = true,
+                                modifier = Modifier.width(92.dp)
+                            )
+                        }
+                        Button(
+                            onClick = { if (manualHost.isNotBlank()) onConnectManual(manualHost.trim(), manualPort.toIntOrNull() ?: 55888) },
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = NvViolet),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(config.t("Connect", "Kết nối"), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                        }
                     }
-                    if (r.requiresPin) Icon(Icons.Default.Lock, contentDescription = null, tint = NvViolet, modifier = Modifier.size(16.dp))
-                    Icon(Icons.Default.ArrowForward, contentDescription = null, tint = NvViolet)
                 }
             }
         }
 
-        // Manual IP / Tailscale
+        // Utilities
         item {
-            Column(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(NvCard).border(1.dp, NvBorder, RoundedCornerShape(14.dp)).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(config.t("DIRECT IP / TAILSCALE", "NHẬP IP TRỰC TIẾP / TAILSCALE"), color = Color.Gray, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = manualHost,
-                        onValueChange = { manualHost = it },
-                        placeholder = { Text("192.168.1.100") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = manualPort,
-                        onValueChange = { manualPort = it },
-                        singleLine = true,
-                        modifier = Modifier.width(96.dp)
-                    )
+            Column {
+                SectionLabel(config.t("Tools", "Tiện ích"))
+                GroupedCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onEnterOffline)
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(config.t("Offline Controller Layout", "Thử bố cục tay cầm"), color = Color.White, fontSize = 15.sp)
+                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = NvMuted, modifier = Modifier.size(18.dp))
+                    }
+                    HorizontalDivider(color = NvDivider, thickness = 0.75.dp, modifier = Modifier.padding(start = 14.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenTester)
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(config.t("Input Tester & Diagnostics", "Kiểm tra nút & Chẩn đoán"), color = Color.White, fontSize = 15.sp)
+                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = NvMuted, modifier = Modifier.size(18.dp))
+                    }
                 }
-                Button(
-                    onClick = { if (manualHost.isNotBlank()) onConnectManual(manualHost.trim(), manualPort.toIntOrNull() ?: 55888) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = NvViolet),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text(config.t("CONNECT & LAUNCH CONTROLLER", "KẾT NỐI & MỞ TAY CẦM"), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoteTabScreen(config: ControllerConfig, client: UdpGamepadClient) {
+    val ctx = LocalContext.current
+    var text by remember { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        item {
+            Text(
+                text = config.t("TV Remote", "Điều khiển TV"),
+                color = Color.White,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+
+        item {
+            Column {
+                SectionLabel(config.t("Keyboard & Clipboard", "Bàn phím & Bộ nhớ tạm"))
+                GroupedCard {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = text,
+                            onValueChange = { text = it },
+                            placeholder = { Text(config.t("Type text to send to TV…", "Nhập chữ để gửi lên TV…"), color = NvMuted) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { if (text.isNotEmpty()) { client.sendRemoteText(text); text = "" } },
+                                colors = ButtonDefaults.buttonColors(containerColor = NvViolet),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(config.t("Send", "Gửi"))
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    val clip = cm.primaryClip?.getItemAt(0)?.text?.toString()
+                                    if (!clip.isNullOrEmpty()) client.sendRemoteText(clip)
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(config.t("Paste Clipboard", "Dán bộ nhớ tạm"), color = Color.White)
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        // Footer Actions
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onEnterOffline, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) {
-                    Text(config.t("Offline Layout", "Thử Tay cầm"), color = Color.White)
+            Column {
+                SectionLabel(config.t("Media & System Keys", "Phím Media & Hệ thống"))
+                GroupedCard {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RemoteKeyButton("Vol +", Modifier.weight(1f)) { client.sendMediaKey(MediaKeyCode.VOLUME_UP) }
+                            RemoteKeyButton("Vol −", Modifier.weight(1f)) { client.sendMediaKey(MediaKeyCode.VOLUME_DOWN) }
+                            RemoteKeyButton("Mute", Modifier.weight(1f)) { client.sendMediaKey(MediaKeyCode.MUTE) }
+                            RemoteKeyButton("Play", Modifier.weight(1f)) { client.sendMediaKey(MediaKeyCode.PLAY_PAUSE) }
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RemoteKeyButton("Back", Modifier.weight(1f)) { client.sendMediaKey(MediaKeyCode.BACK) }
+                            RemoteKeyButton("Home", Modifier.weight(1f)) { client.sendMediaKey(MediaKeyCode.HOME) }
+                            RemoteKeyButton("ESC", Modifier.weight(1f)) { client.sendMediaKey(MediaKeyCode.ESC) }
+                            RemoteKeyButton("Shot", Modifier.weight(1f)) { client.sendMediaKey(MediaKeyCode.SCREENSHOT) }
+                        }
+                    }
                 }
-                OutlinedButton(onClick = onOpenTester, modifier = Modifier.weight(1f), shape = RoundedCornerShape(10.dp)) {
-                    Text(config.t("Diagnostics", "Chẩn đoán"), color = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoteKeyButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun SettingsTabScreen(
+    config: ControllerConfig,
+    store: ControllerSettingsStore,
+    onUpdate: ((ControllerConfig) -> ControllerConfig) -> Unit,
+    onTestRumble: () -> Unit
+) {
+    var showResetConfirm by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(top = 20.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        item {
+            Text(
+                text = config.t("Settings", "Cài đặt"),
+                color = Color.White,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+        item {
+            SettingsSections(
+                config = config,
+                store = store,
+                onUpdate = onUpdate,
+                onTestRumble = onTestRumble,
+                onRequestReset = { showResetConfirm = true }
+            )
+        }
+    }
+
+    if (showResetConfirm) {
+        ResetProfileConfirmDialog(
+            config = config,
+            onConfirm = {
+                onUpdate { cfg -> cfg.copy(profiles = cfg.profiles.map { if (it.id == cfg.activeProfileId) it.copy(transforms = emptyMap()) else it }) }
+                showResetConfirm = false
+            },
+            onDismiss = { showResetConfirm = false }
+        )
+    }
+}
+
+@Composable
+private fun SettingsSections(
+    config: ControllerConfig,
+    store: ControllerSettingsStore,
+    onUpdate: ((ControllerConfig) -> ControllerConfig) -> Unit,
+    onTestRumble: () -> Unit,
+    onRequestReset: () -> Unit
+) {
+    val ctx = LocalContext.current
+
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        // Profiles & Presets
+        Column {
+            SectionLabel(config.t("Profiles & Presets", "Profile & Bố cục"))
+            GroupedCard {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(config.profiles) { p ->
+                            MiniChip(p.name, active = p.id == config.activeProfileId) {
+                                onUpdate { it.copy(activeProfileId = p.id) }
+                            }
+                        }
+                        item {
+                            MiniChip("+ New") {
+                                val np = LayoutProfile(name = "Profile ${config.profiles.size + 1}", transforms = config.activeLayout)
+                                onUpdate { it.copy(profiles = it.profiles + np, activeProfileId = np.id) }
+                            }
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(LayoutPreset.entries) { preset ->
+                            MiniChip(preset.label) {
+                                onUpdate { cfg ->
+                                    cfg.copy(profiles = cfg.profiles.map { if (it.id == cfg.activeProfileId) it.copy(transforms = ControllerConfig.presetTransforms(preset)) else it })
+                                }
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MiniChip("Export JSON") {
+                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("NviryaProfile", store.exportProfileJson(config.activeProfile)))
+                        }
+                        MiniChip("Import JSON") {
+                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val clip = cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+                            store.importProfileJson(clip)?.let { imported ->
+                                onUpdate { it.copy(profiles = it.profiles + imported, activeProfileId = imported.id) }
+                            }
+                        }
+                        MiniChip("Reset", onClick = onRequestReset)
+                    }
+                }
+            }
+        }
+
+        // Input Engine & Curves
+        Column {
+            SectionLabel(config.t("Input Engine & Curves", "Động cơ nhập liệu & Đường cong"))
+            GroupedCard {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StickCurveType.entries.forEach { t ->
+                            MiniChip(t.label, active = config.rightStickCurve.curveType == t) {
+                                onUpdate { it.copy(rightStickCurve = it.rightStickCurve.copy(curveType = t), leftStickCurve = it.leftStickCurve.copy(curveType = t)) }
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StickPositionMode.entries.forEach { m ->
+                            MiniChip(m.label, active = config.stickPositionMode == m) { onUpdate { it.copy(stickPositionMode = m) } }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TriggerInputMode.entries.forEach { m ->
+                            MiniChip(m.label, active = config.triggerInputMode == m) { onUpdate { it.copy(triggerInputMode = m) } }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(60, 100, 120).forEach { hz ->
+                            MiniChip("${hz}Hz", active = config.pollingRateHz == hz) { onUpdate { it.copy(pollingRateHz = hz) } }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Gyro & Hardware Keys
+        Column {
+            SectionLabel(config.t("Gyro & Volume Keys", "Cảm biến Gyro & Phím âm lượng"))
+            GroupedCard {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(GyroMode.entries) { m ->
+                            MiniChip(m.label, active = config.gyroMode == m) { onUpdate { it.copy(gyroMode = m) } }
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(VolumeKeyMapping.entries) { m ->
+                            MiniChip(m.label, active = config.volumeKeyMapping == m) { onUpdate { it.copy(volumeKeyMapping = m) } }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Display & Haptics
+        Column {
+            SectionLabel(config.t("Display & Haptics", "Hiển thị & Rung"))
+            GroupedCard {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    ToggleRow("OLED Pure Black (#000000)", config.oledPureBlack) { v -> onUpdate { it.copy(oledPureBlack = v) } }
+                    HorizontalDivider(color = NvDivider, thickness = 0.75.dp)
+                    ToggleRow("Violet Press Glow", config.pressGlow) { v -> onUpdate { it.copy(pressGlow = v) } }
+                    HorizontalDivider(color = NvDivider, thickness = 0.75.dp)
+                    ToggleRow("Swap A/B & X/Y (Nintendo)", config.swapABXY) { v -> onUpdate { it.copy(swapABXY = v) } }
+                    HorizontalDivider(color = NvDivider, thickness = 0.75.dp)
+                    ToggleRow("Button Haptics", config.hapticsEnabled) { v -> onUpdate { it.copy(hapticsEnabled = v) } }
+                    HorizontalDivider(color = NvDivider, thickness = 0.75.dp)
+                    ToggleRow("Lock Layout", config.lockLayout) { v -> onUpdate { it.copy(lockLayout = v) } }
+                    HorizontalDivider(color = NvDivider, thickness = 0.75.dp)
+                    ToggleRow("Show Utility Row", config.showUtilityRowOnCanvas) { v -> onUpdate { it.copy(showUtilityRowOnCanvas = v) } }
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = onTestRumble,
+                        colors = ButtonDefaults.buttonColors(containerColor = NvViolet),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                    ) {
+                        Text(config.t("Test Rumble Feedback", "Thử Rung Phản Hồi"))
+                    }
                 }
             }
         }
@@ -709,116 +1219,22 @@ private fun SettingsDialog(
     onTestRumble: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val ctx = LocalContext.current
     var showResetConfirm by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = NvCard,
-        title = { Text(config.t("Controller Settings", "Cài đặt Tay cầm"), fontWeight = FontWeight.Bold) },
+        containerColor = NvSurface,
+        title = { Text(config.t("Settings", "Cài đặt"), fontWeight = FontWeight.SemiBold) },
         text = {
-            LazyColumn(modifier = Modifier.heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(modifier = Modifier.heightIn(max = 440.dp)) {
                 item {
-                    Text(config.t("PROFILES & PRESETS", "PROFILE & PRESET"), color = NvViolet, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    Spacer(Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(config.profiles) { p ->
-                            MiniChip(p.name, active = p.id == config.activeProfileId) {
-                                onUpdate { it.copy(activeProfileId = p.id) }
-                            }
-                        }
-                        item {
-                            MiniChip("+ New") {
-                                val np = LayoutProfile(name = "Profile ${config.profiles.size + 1}", transforms = config.activeLayout)
-                                onUpdate { it.copy(profiles = it.profiles + np, activeProfileId = np.id) }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(LayoutPreset.entries) { preset ->
-                            MiniChip(preset.label) {
-                                onUpdate { cfg ->
-                                    cfg.copy(profiles = cfg.profiles.map { if (it.id == cfg.activeProfileId) it.copy(transforms = ControllerConfig.presetTransforms(preset)) else it })
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MiniChip("Export JSON") {
-                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("NviryaProfile", store.exportProfileJson(config.activeProfile)))
-                        }
-                        MiniChip("Import JSON") {
-                            val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clip = cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
-                            store.importProfileJson(clip)?.let { imported ->
-                                onUpdate { it.copy(profiles = it.profiles + imported, activeProfileId = imported.id) }
-                            }
-                        }
-                        MiniChip("Reset") { showResetConfirm = true }
-                    }
-                }
-
-                item {
-                    Text(config.t("INPUT ENGINE & CURVES", "ĐỘNG CƠ NHẬP LIỆU & ĐƯỜNG CONG"), color = NvViolet, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StickCurveType.entries.forEach { t ->
-                            MiniChip(t.label, active = config.rightStickCurve.curveType == t) {
-                                onUpdate { it.copy(rightStickCurve = it.rightStickCurve.copy(curveType = t), leftStickCurve = it.leftStickCurve.copy(curveType = t)) }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StickPositionMode.entries.forEach { m ->
-                            MiniChip(m.label, active = config.stickPositionMode == m) { onUpdate { it.copy(stickPositionMode = m) } }
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TriggerInputMode.entries.forEach { m ->
-                            MiniChip(m.label, active = config.triggerInputMode == m) { onUpdate { it.copy(triggerInputMode = m) } }
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(60, 100, 120).forEach { hz ->
-                            MiniChip("${hz}Hz", active = config.pollingRateHz == hz) { onUpdate { it.copy(pollingRateHz = hz) } }
-                        }
-                    }
-                }
-
-                item {
-                    Text(config.t("GYRO & HARDWARE KEYS", "GYRO & PHÍM ÂM LƯỢNG"), color = NvViolet, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    Spacer(Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(GyroMode.entries) { m ->
-                            MiniChip(m.label, active = config.gyroMode == m) { onUpdate { it.copy(gyroMode = m) } }
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(VolumeKeyMapping.entries) { m ->
-                            MiniChip(m.label, active = config.volumeKeyMapping == m) { onUpdate { it.copy(volumeKeyMapping = m) } }
-                        }
-                    }
-                }
-
-                item {
-                    Text(config.t("VISUALS & HAPTICS", "GIAO DIỆN & RUNG"), color = NvViolet, fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    ToggleRow("OLED Pure Black (#000000)", config.oledPureBlack) { v -> onUpdate { it.copy(oledPureBlack = v) } }
-                    ToggleRow("Violet Press Glow", config.pressGlow) { v -> onUpdate { it.copy(pressGlow = v) } }
-                    ToggleRow("Swap A/B & X/Y (Nintendo)", config.swapABXY) { v -> onUpdate { it.copy(swapABXY = v) } }
-                    ToggleRow("Button Haptics", config.hapticsEnabled) { v -> onUpdate { it.copy(hapticsEnabled = v) } }
-                    ToggleRow("Lock Layout", config.lockLayout) { v -> onUpdate { it.copy(lockLayout = v) } }
-                    ToggleRow("Show Utility Row", config.showUtilityRowOnCanvas) { v -> onUpdate { it.copy(showUtilityRowOnCanvas = v) } }
-                    Spacer(Modifier.height(4.dp))
-                    Button(onClick = onTestRumble, colors = ButtonDefaults.buttonColors(containerColor = NvViolet), modifier = Modifier.fillMaxWidth()) {
-                        Text(config.t("Test Rumble Feedback", "Thử Rung Phản Hồi"))
-                    }
+                    SettingsSections(
+                        config = config,
+                        store = store,
+                        onUpdate = onUpdate,
+                        onTestRumble = onTestRumble,
+                        onRequestReset = { showResetConfirm = true }
+                    )
                 }
             }
         },
@@ -826,26 +1242,43 @@ private fun SettingsDialog(
     )
 
     if (showResetConfirm) {
-        AlertDialog(
-            onDismissRequest = { showResetConfirm = false },
-            containerColor = NvCard,
-            title = { Text(config.t("Reset Active Profile?", "Đặt lại Profile hiện tại?")) },
-            text = { Text(config.t("All custom button positions in this profile will reset to default.", "Mọi vị trí nút tuỳ chỉnh trong profile này sẽ về mặc định.")) },
-            confirmButton = {
-                TextButton(onClick = {
-                    onUpdate { cfg -> cfg.copy(profiles = cfg.profiles.map { if (it.id == cfg.activeProfileId) it.copy(transforms = emptyMap()) else it }) }
-                    showResetConfirm = false
-                }) { Text(config.t("Reset", "Đặt lại"), color = Color(0xFFEF4444)) }
+        ResetProfileConfirmDialog(
+            config = config,
+            onConfirm = {
+                onUpdate { cfg -> cfg.copy(profiles = cfg.profiles.map { if (it.id == cfg.activeProfileId) it.copy(transforms = emptyMap()) else it }) }
+                showResetConfirm = false
             },
-            dismissButton = { TextButton(onClick = { showResetConfirm = false }) { Text(config.t("Cancel", "Huỷ")) } }
+            onDismiss = { showResetConfirm = false }
         )
     }
 }
 
 @Composable
+private fun ResetProfileConfirmDialog(
+    config: ControllerConfig,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = NvSurface,
+        title = { Text(config.t("Reset Active Profile?", "Đặt lại Profile hiện tại?")) },
+        text = { Text(config.t("All custom button positions in this profile will reset to default.", "Mọi vị trí nút tuỳ chỉnh trong profile này sẽ về mặc định.")) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(config.t("Reset", "Đặt lại"), color = NvRed) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(config.t("Cancel", "Huỷ")) } }
+    )
+}
+
+@Composable
 private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = Color.White, fontSize = 13.sp)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, color = Color.White, fontSize = 14.sp)
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
@@ -859,8 +1292,8 @@ private fun ComboDialog(config: ControllerConfig, onUpdate: ((ControllerConfig) 
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = NvCard,
-        title = { Text(config.t("Combo & Macro Editor", "Trình tạo Combo & Macro"), fontWeight = FontWeight.Bold) },
+        containerColor = NvSurface,
+        title = { Text(config.t("Combo & Macro Editor", "Trình tạo Combo & Macro"), fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = label, onValueChange = { label = it }, placeholder = { Text("A+B") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -887,9 +1320,9 @@ private fun ComboDialog(config: ControllerConfig, onUpdate: ((ControllerConfig) 
 
                 config.customCombos.forEach { c ->
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("${c.label} (${c.mode.label})", color = Color.White, fontSize = 12.sp)
+                        Text("${c.label} (${c.mode.label})", color = Color.White, fontSize = 13.sp)
                         TextButton(onClick = { onUpdate { it.copy(customCombos = it.customCombos.filterNot { x -> x.id == c.id }) } }) {
-                            Text("Del", color = Color(0xFFEF4444))
+                            Text("Del", color = NvRed)
                         }
                     }
                 }
@@ -905,8 +1338,8 @@ private fun RemoteToolsDialog(config: ControllerConfig, client: UdpGamepadClient
     var text by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = NvCard,
-        title = { Text(config.t("TV Remote & Keyboard", "Bàn phím & Media TV"), fontWeight = FontWeight.Bold) },
+        containerColor = NvSurface,
+        title = { Text(config.t("TV Remote & Keyboard", "Bàn phím & Media TV"), fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = text, onValueChange = { text = it }, placeholder = { Text("Type text...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -950,13 +1383,13 @@ private fun TesterDialog(config: ControllerConfig, client: UdpGamepadClient, tel
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = NvCard,
-        title = { Text(config.t("Controller Tester & Diagnostics", "Kiểm tra & Chẩn đoán"), fontWeight = FontWeight.Bold) },
+        containerColor = NvSurface,
+        title = { Text(config.t("Input Tester & Diagnostics", "Kiểm tra & Chẩn đoán"), fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Ping: ${telemetry.rttPingMs}ms • Jitter: ${telemetry.jitterMs}ms • Loss: ${"%.1f".format(telemetry.packetLossPercent)}%", color = NvViolet, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 Text("LS: (${snap.lx}, ${snap.ly})  |  RS: (${snap.rx}, ${snap.ry})", color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                Text("LT: ${snap.lt}  |  RT: ${snap.rt}  |  Mask: 0x${snap.buttons.toString(16)}", color = Color.Gray, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                Text("LT: ${snap.lt}  |  RT: ${snap.rt}  |  Mask: 0x${snap.buttons.toString(16)}", color = NvMuted, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                 Text(client.exportDebugLog(), color = Color.White.copy(alpha = 0.8f), fontFamily = FontFamily.Monospace, fontSize = 10.sp)
                 Button(onClick = {
                     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -985,14 +1418,14 @@ private fun PinDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = NvCard,
+        containerColor = NvSurface,
         title = { Text(config.t("Enter TV 6-Digit PIN", "Nhập mã PIN 6 số trên TV")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(hostName, color = Color.Gray, fontSize = 12.sp)
+                Text(hostName, color = NvMuted, fontSize = 12.sp)
                 OutlinedTextField(value = pin, onValueChange = { pin = it.filter { c -> c.isDigit() }.take(6) }, placeholder = { Text("000000") }, singleLine = true)
                 if (telemetry.lastPairAccepted == false) {
-                    Text(config.t("Invalid PIN", "Sai mã PIN"), color = Color(0xFFEF4444), fontSize = 12.sp)
+                    Text(config.t("Invalid PIN", "Sai mã PIN"), color = NvRed, fontSize = 12.sp)
                 }
             }
         },
@@ -1007,13 +1440,13 @@ private fun PinDialog(
 private fun OnboardingDialog(config: ControllerConfig, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = NvCard,
-        title = { Text(config.t("Quick Setup & Privacy", "Hướng dẫn kết nối nhanh"), fontWeight = FontWeight.Bold) },
+        containerColor = NvSurface,
+        title = { Text(config.t("Quick Setup", "Hướng dẫn kết nối nhanh"), fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(config.t("1. Same Wi-Fi/LAN as Android TV (or Tailscale IP).", "1. Dùng chung Wi-Fi/LAN với Android TV (hoặc IP Tailscale)."), fontSize = 12.sp)
-                Text(config.t("2. Start Receiver + Shizuku on TV (UDP Port 55888).", "2. Mở Receiver + Shizuku trên TV (cổng UDP 55888)."), fontSize = 12.sp)
-                Text(config.t("3. 100% local network only — zero cloud tracking.", "3. 100% cục bộ — không gửi dữ liệu ra máy chủ ngoài."), fontSize = 12.sp, color = Color.Gray)
+                Text(config.t("1. Same Wi-Fi/LAN as Android TV (or Tailscale IP).", "1. Dùng chung Wi-Fi/LAN với Android TV (hoặc IP Tailscale)."), fontSize = 13.sp)
+                Text(config.t("2. Start Receiver + Shizuku on TV (UDP Port 55888).", "2. Mở Receiver + Shizuku trên TV (cổng UDP 55888)."), fontSize = 13.sp)
+                Text(config.t("3. 100% local network only — zero cloud tracking.", "3. 100% cục bộ — không gửi dữ liệu ra máy chủ ngoài."), fontSize = 13.sp, color = NvMuted)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(config.t("Got It", "Đã hiểu"), color = NvViolet) } }

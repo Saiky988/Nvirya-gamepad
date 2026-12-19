@@ -6,6 +6,12 @@ private enum AppRoute {
     case controller
 }
 
+private enum HomeTab: Int {
+    case connect = 0
+    case remote = 1
+    case settings = 2
+}
+
 private enum ActiveSheet: Identifiable {
     case connection
     case settings
@@ -38,6 +44,7 @@ struct ContentView: View {
 
     @State private var haptics = CoreHapticsManager()
     @State private var route: AppRoute = .home
+    @State private var selectedTab: HomeTab = .connect
     @State private var isMouseMode = false
     @State private var isEditingLayout = false
     @State private var selectedControlId: String? = nil
@@ -56,16 +63,7 @@ struct ContentView: View {
 
             switch route {
             case .home:
-                PairingHomeView(
-                    client: client,
-                    discovery: discovery,
-                    settings: settings,
-                    onEnterController: { enterControllerMode() },
-                    onOpenSettings: { activeSheet = .settings },
-                    onOpenTester: { activeSheet = .tester },
-                    onOpenOnboarding: { activeSheet = .onboarding },
-                    onRequirePin: { hostName in activeSheet = .pinPairing(hostName) }
-                )
+                homeTabShell
             case .controller:
                 controllerWorkspace
             }
@@ -129,6 +127,47 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - Native Bottom Tab Bar (Home • Remote • Settings)
+
+    private var homeTabShell: some View {
+        TabView(selection: $selectedTab) {
+            PairingHomeView(
+                client: client,
+                discovery: discovery,
+                settings: settings,
+                onEnterController: { enterControllerMode() },
+                onOpenTester: { activeSheet = .tester },
+                onOpenOnboarding: { activeSheet = .onboarding },
+                onRequirePin: { hostName in activeSheet = .pinPairing(hostName) }
+            )
+            .tabItem {
+                Label(settings.t("Home", "Trang chủ"), systemImage: "house.fill")
+            }
+            .tag(HomeTab.connect)
+
+            RemoteToolsSheet(client: client, settings: settings, embeddedInTab: true)
+                .tabItem {
+                    Label(settings.t("Remote", "Điều khiển"), systemImage: "keyboard")
+                }
+                .tag(HomeTab.remote)
+
+            SettingsView(
+                settings: settings,
+                client: client,
+                gyroManager: gyroManager,
+                haptics: haptics,
+                onOpenOnboarding: { activeSheet = .onboarding },
+                embeddedInTab: true
+            )
+            .tabItem {
+                Label(settings.t("Settings", "Cài đặt"), systemImage: "gearshape.fill")
+            }
+            .tag(HomeTab.settings)
+        }
+        .tint(accent)
+        .preferredColorScheme(.dark)
+    }
+
     // MARK: - Fullscreen Landscape Controller Workspace
 
     private var controllerWorkspace: some View {
@@ -136,7 +175,6 @@ struct ContentView: View {
             (settings.oledPureBlackMode ? Color.black : Color(red: 0.035, green: 0.035, blue: 0.045))
                 .ignoresSafeArea()
 
-            // Core UIKit multi-touch surface (10-finger touch, zero SwiftUI gesture lag)
             MultiTouchGamepadRepresentable(
                 client: client,
                 settings: settings,
@@ -148,28 +186,25 @@ struct ContentView: View {
             )
             .ignoresSafeArea()
 
-            // Physical Controller Pass-Through Stealth Overlay
             if gyroManager.isPhysicalControllerConnected && settings.physicalPassthroughEnabled && !isEditingLayout {
-                VStack(spacing: 8) {
+                VStack(spacing: 6) {
                     Image(systemName: "gamecontroller.fill")
-                        .font(.system(size: 28))
+                        .font(.title2)
                         .foregroundColor(accent)
                     Text(gyroManager.physicalControllerName)
-                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundColor(.white)
-                    Text(settings.t("Physical pass-through active • Virtual UI dimmed", "Đang truyền tay cầm vật lý • Đã làm mờ nút ảo"))
-                        .font(.system(size: 11))
-                        .foregroundColor(.gray)
+                    Text(settings.t("Physical controller active", "Đang dùng tay cầm vật lý"))
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
                 .background(Color.black.opacity(0.75))
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(accent.opacity(0.4), lineWidth: 1))
                 .allowsHitTesting(false)
             }
 
-            // Minimal Stealth Ping Badge (top-left, inspired by stealth matte reference)
             if settings.showLiveHud && !isEditingLayout {
                 VStack {
                     HStack {
@@ -183,7 +218,6 @@ struct ContentView: View {
                 .allowsHitTesting(false)
             }
 
-            // Thermal / Low Power Mode gentle hint
             if let warning = client.thermalWarning, !isEditingLayout {
                 VStack {
                     Spacer()
@@ -191,13 +225,13 @@ struct ContentView: View {
                         Image(systemName: "thermometer.medium")
                             .foregroundColor(.orange)
                         Text(warning)
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.caption)
                             .foregroundColor(.white)
                         if settings.pollingRateHz > 60 {
                             Button("60 Hz") {
                                 settings.pollingRateHz = 60
                             }
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .font(.caption.weight(.bold))
                             .foregroundColor(accent)
                         }
                     }
@@ -205,12 +239,10 @@ struct ContentView: View {
                     .padding(.vertical, 6)
                     .background(glassBg)
                     .clipShape(Capsule())
-                    .overlay(Capsule().stroke(Color.orange.opacity(0.4), lineWidth: 1))
                     .padding(.bottom, 10)
                 }
             }
 
-            // Top Center Compact Control Pill / Drawer
             VStack {
                 if isEditingLayout {
                     layoutEditorBar
@@ -221,14 +253,11 @@ struct ContentView: View {
             }
             .padding(.top, 6)
 
-            // Radial Quick Menu Overlay
             if showRadialMenu && !isEditingLayout {
                 radialQuickMenuOverlay
             }
         }
     }
-
-    // MARK: - Minimal Ping Badge
 
     private var pingBadge: some View {
         HStack(spacing: 5) {
@@ -252,8 +281,6 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Collapsible Top Pill
-
     private var topControlPill: some View {
         VStack(spacing: 6) {
             HStack(spacing: 6) {
@@ -265,9 +292,9 @@ struct ContentView: View {
                     HStack(spacing: 6) {
                         Circle()
                             .fill(statusColor)
-                            .frame(width: 7, height: 7)
-                        Text(isMouseMode ? "MOUSE" : settings.activeProfile.name.uppercased())
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .frame(width: 6, height: 6)
+                        Text(isMouseMode ? "Mouse" : settings.activeProfile.name)
+                            .font(.caption2.weight(.semibold))
                             .foregroundColor(.white.opacity(0.88))
                             .lineLimit(1)
                         Image(systemName: isToolbarExpanded ? "chevron.up" : "chevron.down")
@@ -281,7 +308,6 @@ struct ContentView: View {
                     .overlay(Capsule().stroke(glassBorder, lineWidth: 1))
                 }
 
-                // Quick Radial Menu trigger
                 Button {
                     withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) {
                         showRadialMenu.toggle()
@@ -299,30 +325,20 @@ struct ContentView: View {
 
             if isToolbarExpanded {
                 HStack(spacing: 6) {
-                    pillBtn(icon: "house.fill", label: "Home") {
-                        exitControllerMode()
-                    }
+                    pillBtn(icon: "house.fill", label: "Home") { exitControllerMode() }
                     pillBtn(icon: isMouseMode ? "gamecontroller.fill" : "cursorarrow.motionlines", label: isMouseMode ? "Pad" : "Mouse", active: isMouseMode) {
                         toggleMouseMode()
                     }
-                    pillBtn(icon: "keyboard", label: "TV") {
-                        activeSheet = .remoteTools
-                    }
+                    pillBtn(icon: "keyboard", label: "TV") { activeSheet = .remoteTools }
                     pillBtn(icon: "arrow.up.and.down.and.arrow.left.and.right", label: "Edit") {
                         if !settings.lockLayout {
                             isToolbarExpanded = false
                             isEditingLayout = true
                         }
                     }
-                    pillBtn(icon: "sparkles", label: "Macro") {
-                        activeSheet = .combos
-                    }
-                    pillBtn(icon: "antenna.radiowaves.left.and.right", label: "Host") {
-                        activeSheet = .connection
-                    }
-                    pillBtn(icon: "slider.horizontal.3", label: "Set") {
-                        activeSheet = .settings
-                    }
+                    pillBtn(icon: "sparkles", label: "Macro") { activeSheet = .combos }
+                    pillBtn(icon: "antenna.radiowaves.left.and.right", label: "Host") { activeSheet = .connection }
+                    pillBtn(icon: "gearshape.fill", label: "Set") { activeSheet = .settings }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 6)
@@ -339,7 +355,7 @@ struct ContentView: View {
                 Image(systemName: icon)
                     .font(.system(size: 11, weight: .semibold))
                 Text(label)
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(.caption2.weight(.semibold))
             }
             .foregroundColor(active ? .white : .white.opacity(0.85))
             .padding(.horizontal, 8)
@@ -349,83 +365,74 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Layout Editor Top Bar (Undo/Redo, Scale, Hide, Snap, Mirror, Done)
-
     private var layoutEditorBar: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 6) {
-                Button { settings.undo() } label: {
-                    Image(systemName: "arrow.uturn.backward")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(settings.canUndo ? .white : .gray.opacity(0.4))
-                        .frame(width: 30, height: 28)
-                        .background(glassBg)
-                        .clipShape(RoundedRectangle(cornerRadius: 7))
-                }
-                .disabled(!settings.canUndo)
-
-                Button { settings.redo() } label: {
-                    Image(systemName: "arrow.uturn.forward")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(settings.canRedo ? .white : .gray.opacity(0.4))
-                        .frame(width: 30, height: 28)
-                        .background(glassBg)
-                        .clipShape(RoundedRectangle(cornerRadius: 7))
-                }
-                .disabled(!settings.canRedo)
-
-                if let sel = selectedControlId {
-                    Text(BuiltInControlID.displayName(for: sel, combos: settings.customCombos))
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundColor(accent)
-                        .padding(.horizontal, 6)
-
-                    editorChip("−") { settings.adjustScale(for: sel, delta: -0.06) }
-                    editorChip("+") { settings.adjustScale(for: sel, delta: 0.06) }
-                    editorChip(settings.transform(for: sel).hidden ? "Show" : "Hide") {
-                        settings.toggleHidden(for: sel)
-                    }
-                    editorChip("Reset") { settings.resetControl(sel) }
-                } else {
-                    Text(settings.t("Tap & drag any control", "Chạm & kéo nút bất kỳ"))
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundColor(.gray)
-                        .padding(.horizontal, 6)
-                }
-
-                editorChip(settings.snapToGrid ? "Grid:ON" : "Grid:OFF", active: settings.snapToGrid) {
-                    settings.snapToGrid.toggle()
-                }
-
-                editorChip("L↔R") {
-                    settings.mirrorActiveLayout()
-                }
-
-                Button {
-                    selectedControlId = nil
-                    isEditingLayout = false
-                } label: {
-                    Text(settings.t("DONE", "XONG"))
-                        .font(.system(size: 10, weight: .black, design: .monospaced))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(accent)
-                        .clipShape(Capsule())
-                }
+        HStack(spacing: 6) {
+            Button { settings.undo() } label: {
+                Image(systemName: "arrow.uturn.backward")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(settings.canUndo ? .white : .gray.opacity(0.4))
+                    .frame(width: 30, height: 28)
+                    .background(glassBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(glassBg)
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(accent.opacity(0.45), lineWidth: 1))
+            .disabled(!settings.canUndo)
+
+            Button { settings.redo() } label: {
+                Image(systemName: "arrow.uturn.forward")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(settings.canRedo ? .white : .gray.opacity(0.4))
+                    .frame(width: 30, height: 28)
+                    .background(glassBg)
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+            }
+            .disabled(!settings.canRedo)
+
+            if let sel = selectedControlId {
+                Text(BuiltInControlID.displayName(for: sel, combos: settings.customCombos))
+                    .font(.caption2.weight(.bold))
+                    .foregroundColor(accent)
+                    .padding(.horizontal, 6)
+
+                editorChip("−") { settings.adjustScale(for: sel, delta: -0.06) }
+                editorChip("+") { settings.adjustScale(for: sel, delta: 0.06) }
+                editorChip(settings.transform(for: sel).hidden ? "Show" : "Hide") { settings.toggleHidden(for: sel) }
+                editorChip("Reset") { settings.resetControl(sel) }
+            } else {
+                Text(settings.t("Tap & drag any control", "Chạm & kéo nút bất kỳ"))
+                    .font(.caption2)
+                    .foregroundColor(.gray)
+                    .padding(.horizontal, 6)
+            }
+
+            editorChip(settings.snapToGrid ? "Grid:ON" : "Grid:OFF", active: settings.snapToGrid) {
+                settings.snapToGrid.toggle()
+            }
+            editorChip("L↔R") { settings.mirrorActiveLayout() }
+
+            Button {
+                selectedControlId = nil
+                isEditingLayout = false
+            } label: {
+                Text(settings.t("Done", "Xong"))
+                    .font(.caption2.weight(.bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(accent)
+                    .clipShape(Capsule())
+            }
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(glassBg)
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(glassBorder, lineWidth: 1))
     }
 
     private func editorChip(_ text: String, active: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(text)
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .font(.caption2.weight(.semibold))
                 .foregroundColor(.white)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 5)
@@ -434,8 +441,6 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Radial Quick Menu Overlay
-
     private var radialQuickMenuOverlay: some View {
         ZStack {
             Color.black.opacity(0.45)
@@ -443,52 +448,40 @@ struct ContentView: View {
                 .onTapGesture { showRadialMenu = false }
 
             VStack(spacing: 12) {
-                Text(settings.t("QUICK ACTIONS", "THAO TÁC NHANH"))
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundColor(.gray)
-
                 HStack(spacing: 10) {
                     radialBtn(icon: "camera.viewfinder", title: "Shot") {
-                        client.sendMediaKey(.screenshot)
-                        showRadialMenu = false
+                        client.sendMediaKey(.screenshot); showRadialMenu = false
                     }
                     radialBtn(icon: "escape", title: "ESC") {
-                        client.sendMediaKey(.esc)
-                        showRadialMenu = false
+                        client.sendMediaKey(.esc); showRadialMenu = false
                     }
                     radialBtn(icon: "return", title: "Enter") {
-                        client.sendMediaKey(.enter)
-                        showRadialMenu = false
+                        client.sendMediaKey(.enter); showRadialMenu = false
                     }
                     radialBtn(icon: "keyboard", title: "Type") {
-                        showRadialMenu = false
-                        activeSheet = .remoteTools
+                        showRadialMenu = false; activeSheet = .remoteTools
                     }
                 }
-
                 HStack(spacing: 10) {
-                    radialBtn(icon: "gyroscope", title: settings.gyroMode == .off ? "Gyro Off" : "Gyro On") {
+                    radialBtn(icon: "gyroscope", title: settings.gyroMode == .off ? "Gyro" : "Gyro On") {
                         settings.gyroMode = (settings.gyroMode == .off) ? .aimHoldLT : .off
                         showRadialMenu = false
                     }
-                    radialBtn(icon: "cursorarrow.motionlines", title: isMouseMode ? "Gamepad" : "Mouse") {
-                        toggleMouseMode()
-                        showRadialMenu = false
+                    radialBtn(icon: "cursorarrow.motionlines", title: isMouseMode ? "Pad" : "Mouse") {
+                        toggleMouseMode(); showRadialMenu = false
                     }
                     radialBtn(icon: "waveform.path.ecg", title: "Tester") {
-                        showRadialMenu = false
-                        activeSheet = .tester
+                        showRadialMenu = false; activeSheet = .tester
                     }
                     radialBtn(icon: "house.fill", title: "Home") {
-                        showRadialMenu = false
-                        exitControllerMode()
+                        showRadialMenu = false; exitControllerMode()
                     }
                 }
             }
-            .padding(16)
+            .padding(14)
             .background(glassBg)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(accent.opacity(0.4), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(glassBorder, lineWidth: 1))
         }
     }
 
@@ -499,17 +492,14 @@ struct ContentView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(.white)
                 Text(title)
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundColor(.gray)
+                    .font(.caption2.weight(.medium))
+                    .foregroundColor(.secondary)
             }
-            .frame(width: 68, height: 58)
+            .frame(width: 68, height: 56)
             .background(Color.white.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(glassBorder, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
     }
-
-    // MARK: - Helpers
 
     private var statusColor: Color {
         switch client.status {
