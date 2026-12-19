@@ -762,7 +762,7 @@ private fun HomeTabScreen(
                             ) {
                                 Icon(Icons.Default.Tv, contentDescription = null, tint = NvMuted, modifier = Modifier.size(18.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(saved.displayName, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                    Text(saved.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                                     Text("${saved.lastHost}:${saved.port}", color = NvMuted, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
                                 }
                                 IconButton(

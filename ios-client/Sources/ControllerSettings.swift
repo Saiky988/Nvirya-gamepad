@@ -468,21 +468,23 @@ final class ControllerSettings: ObservableObject {
         self.hasCompletedOnboarding = ud.object(forKey: Keys.onboardingDone) as? Bool ?? false
 
         let loadedProfiles = Self.loadCodable([LayoutProfile].self, forKey: Keys.profiles)
+        let initialProfiles: [LayoutProfile]
         if let loadedProfiles, !loadedProfiles.isEmpty {
-            self.profiles = loadedProfiles
+            initialProfiles = loadedProfiles
         } else {
-            self.profiles = [
+            initialProfiles = [
                 LayoutProfile(id: "default", name: "Default", transforms: [:]),
                 LayoutProfile(id: "claw", name: "4-Finger Claw", transforms: Self.presetTransforms(.claw)),
                 LayoutProfile(id: "fps", name: "FPS Stealth", transforms: Self.presetTransforms(.fps))
             ]
         }
+        self.profiles = initialProfiles
 
         let storedActiveId = ud.string(forKey: Keys.activeProfileId)
-        if let storedActiveId, self.profiles.contains(where: { $0.id == storedActiveId }) {
+        if let storedActiveId, initialProfiles.contains(where: { $0.id == storedActiveId }) {
             self.activeProfileId = storedActiveId
         } else {
-            self.activeProfileId = self.profiles[0].id
+            self.activeProfileId = initialProfiles[0].id
         }
 
         self.savedHosts = Self.loadCodable([SavedHost].self, forKey: Keys.savedHosts) ?? []
